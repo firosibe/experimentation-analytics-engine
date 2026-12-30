@@ -21,7 +21,7 @@
 ---
 
 ### Live Interactive App
-**https://experimentation-analytics-engine.streamlit.app** *(Replace with your live URL after deploying to Streamlit Community Cloud.)*
+**https://experimentation-analytics-engine.streamlit.app**
 
 ### Repository Architecture
 - `sql/`: Out-of-core DuckDB warehouse scripts (CSV-to-Parquet ingestion, SRM & ITT vs. exposure diagnostics, pre-experiment covariate joins, and 13.98M-row decile uplift rollups).
