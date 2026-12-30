@@ -5,11 +5,13 @@ from scipy import stats
 from sklearn.linear_model import Ridge
 
 from stats_engine import (
+    build_uplift_policy_table,
     check_srm,
     cupac_crossfit_adjust,
     cuped_adjust,
     delta_method_ratio_test,
     evaluate_msprt_checkpoint,
+    evaluate_profit_curve,
 )
 
 
@@ -18,7 +20,6 @@ def test_srm_detects_skew_and_passes_clean_split() -> None:
     assert not clean.srm_detected
     assert clean.p_value > 0.1
 
-    # 84.6/15.4 split tested against configured 85/15 ratio across 1M users
     broken = check_srm([846_000, 154_000], [0.85, 0.15], alpha=0.001)
     assert broken.srm_detected
     assert broken.p_value < 1e-20
@@ -43,7 +44,6 @@ def test_delta_method_aa_calibration_vs_naive_binomial() -> None:
         if res.p_value < 0.05:
             fp_delta += 1
 
-        # Naive binomial treating visits as independent events
         pc = conv_c.sum() / vis_c.sum()
         pt = conv_t.sum() / vis_t.sum()
         p_pool = (conv_c.sum() + conv_t.sum()) / (vis_c.sum() + vis_t.sum())
@@ -85,7 +85,6 @@ def test_msprt_sequential_aa_calibration_vs_naive_peeking() -> None:
     p_av_running = np.minimum.accumulate(np.minimum(1.0, np.exp(-log_lam)), axis=1)
     fpr_msprt = float(np.mean(p_av_running[:, -1] <= alpha))
 
-    # Confirm scalar checkpoint helper matches vectorized formula to floating-point precision
     scalar = evaluate_msprt_checkpoint(
         cum_mc[0, -1], 1.0, cum_n[0, -1], cum_mt[0, -1], 1.0, cum_n[0, -1], tau_sq, alpha
     )
@@ -112,7 +111,7 @@ def test_cuped_and_crossfit_cupac_aa_calibration_and_variance_reduction() -> Non
     for i in range(n_sims):
         X = rng.normal(0.0, 1.0, size=(n_obs, n_features))
         t = rng.binomial(1, 0.5, size=n_obs)
-        y = X @ beta_true + rng.normal(0.0, 1.0, size=n_obs)  # pure A/A null
+        y = X @ beta_true + rng.normal(0.0, 1.0, size=n_obs)
 
         res_cuped = cuped_adjust(y, X[:, 0], t, alpha=0.05)
         res_cupac = cupac_crossfit_adjust(
@@ -128,3 +127,21 @@ def test_cuped_and_crossfit_cupac_aa_calibration_and_variance_reduction() -> Non
     assert 0.02 <= (fp_cuped / n_sims) <= 0.08
     assert 0.02 <= (fp_cupac / n_sims) <= 0.08
     assert float(np.mean(vr_cupac_list)) > 60.0
+
+
+def test_uplift_qini_and_profit_policy() -> None:
+    """Verify Qini AUUC is positive and profit policy beats treat-all when uplift is heterogeneous."""
+    rng = np.random.default_rng(7)
+    n = 10_000
+    score = rng.normal(0.0, 1.0, size=n)
+    t = rng.binomial(1, 0.5, size=n)
+    true_lift = np.where(score > 0.5, 0.08, -0.01)
+    p_conv = np.clip(0.05 + t * true_lift, 0.001, 0.999)
+    y = rng.binomial(1, p_conv)
+    e = np.where(t == 1, 1, 0)
+
+    pol, auuc = build_uplift_policy_table(score, t, y, e, n_bins=10)
+    _, summary = evaluate_profit_curve(pol, margin_per_conversion=100.0, cost_per_exposure=1.0)
+    assert auuc > 0.0
+    assert 10.0 <= summary.optimal_target_pct <= 50.0
+    assert summary.max_profit_per_1m > summary.treat_all_profit_per_1m
