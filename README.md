@@ -24,7 +24,7 @@
 ---
 
 ### Live Interactive App
-**[Launch Streamlit Experimentation Engine](https://YOUR-STREAMLIT-SUBDOMAIN.streamlit.app)** *(Audit all 381 real ASOS trajectories, simulate peeking vs. mSPRT live, and test unit-economics uplift targeting on Criteo.)*
+**[Launch Streamlit Experimentation Engine](https://experimentation-analytics-engine.streamlit.app/)** *(Audit all 381 real ASOS trajectories, simulate peeking vs. mSPRT live, and test unit-economics uplift targeting on Criteo.)*
 
 ### Repository Architecture
 - `sql/`: Out-of-core DuckDB warehouse scripts (CSV-to-Parquet ingestion, SRM & ITT vs. exposure diagnostics, pre-experiment covariate joins, and 13.98M-row decile uplift rollups).
